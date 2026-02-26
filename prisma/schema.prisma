@@ -1,0 +1,249 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+enum ColumnType {
+  TEXT
+  STATUS
+  PERSON
+  DATE
+  NUMBER
+  TAGS
+  CHECKBOX
+}
+
+model User {
+  id            String   @id @default(cuid())
+  name          String?
+  email         String   @unique
+  emailVerified DateTime?
+  image         String?
+  accounts      Account[]
+  sessions      Session[]
+  members       Member[]
+  comments      Comment[]
+  assignedItems Item[]   @relation("ItemAssignee")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Workspace {
+  id          String      @id @default(cuid())
+  name        String
+  members     Member[]
+  boards      Board[]
+  inviteToken String?     @unique
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  auditLogs   AuditLog[]
+}
+
+model Member {
+  id          String    @id @default(cuid())
+  workspaceId String
+  userId      String
+  role        Role
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([workspaceId])
+}
+
+model Board {
+  id            String           @id @default(cuid())
+  workspaceId   String
+  name          String
+  groups        Group[]
+  columns       Column[]
+  views         BoardView[]
+  automation    AutomationRule[]
+  workspace     Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  auditLogs     AuditLog[]
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@index([workspaceId])
+}
+
+model BoardView {
+  id         String   @id @default(cuid())
+  boardId    String
+  type       String
+  config     Json?
+  board      Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@index([boardId])
+}
+
+model Group {
+  id         String   @id @default(cuid())
+  boardId    String
+  name       String
+  sortOrder  Int
+  board      Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  items      Item[]
+
+  @@index([boardId])
+}
+
+model Item {
+  id          String      @id @default(cuid())
+  boardId      String
+  groupId      String
+  title        String
+  sortOrder    Int
+  assigneeId   String?
+  board        Board      @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  group        Group      @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  assignee     User?      @relation("ItemAssignee", fields: [assigneeId], references: [id])
+  cellValues   CellValue[]
+  comments     Comment[]
+  attachments  Attachment[]
+  auditLogs    AuditLog[]
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([boardId])
+  @@index([groupId])
+}
+
+model Column {
+  id          String      @id @default(cuid())
+  boardId     String
+  name        String
+  type        ColumnType
+  sortOrder   Int
+  settings    Json?
+  board       Board       @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  cellValues  CellValue[]
+
+  @@index([boardId])
+}
+
+model CellValue {
+  id        String   @id @default(cuid())
+  itemId    String
+  columnId  String
+  value     Json?
+  item      Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  column    Column   @relation(fields: [columnId], references: [id], onDelete: Cascade)
+  updatedAt DateTime @updatedAt
+
+  @@unique([itemId, columnId])
+  @@index([itemId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  itemId    String
+  authorId  String
+  body      String
+  item      Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([itemId])
+}
+
+model Attachment {
+  id        String   @id @default(cuid())
+  itemId    String
+  fileName  String
+  url       String
+  item      Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+}
+
+model AutomationRule {
+  id          String          @id @default(cuid())
+  boardId     String
+  name        String
+  triggerType String
+  triggerData Json
+  actionType  String
+  actionData  Json
+  active      Boolean         @default(true)
+  board       Board           @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  runs        AutomationRun[]
+
+  @@index([boardId])
+}
+
+model AutomationRun {
+  id          String   @id @default(cuid())
+  ruleId      String
+  status      String
+  error       String?
+  metadata    Json?
+  rule        AutomationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@index([ruleId])
+}
+
+model AuditLog {
+  id          String    @id @default(cuid())
+  workspaceId String
+  boardId     String?
+  itemId      String?
+  actorId     String?
+  action      String
+  metadata    Json?
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  board       Board?    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  item        Item?     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId])
+  @@index([boardId])
+  @@index([itemId])
+}
+
+model Account {
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+}
+
+model Session {
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([sessionToken])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@id([identifier, token])
+}
